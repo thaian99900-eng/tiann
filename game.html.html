@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0" />
+<title>Hứng Táo — Test</title>
+<style>
+  html,body{height:100%;margin:0;font-family:system-ui,Arial;background:#dfffe6}
+  #menu{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,0.95);z-index:50;flex-direction:column;gap:12px}
+  .chars{display:flex;gap:12px}
+  .chars img{width:84px;height:84px;object-fit:contain;border-radius:8px;border:2px solid transparent}
+  .chars input{display:none}
+  .chars label{cursor:pointer;text-align:center}
+  .chars input:checked + img{border-color:#ff6fa3;box-shadow:0 6px 18px rgba(255,111,163,0.18)}
+  button{background:#ff6fa3;color:white;border:none;padding:10px 16px;border-radius:10px;font-weight:700}
+  #hud{position:absolute;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;color:#fff;text-shadow:0 2px 6px #000;font-weight:800}
+  canvas{display:block;width:100vw;height:100vh}
+</style>
+</head>
+<body>
+<div id="menu">
+  <h2>🍓 Hứng Táo Sanrio</h2>
+  <div class="chars">
+    <label><input type="radio" name="char" value="kuromi.png" checked><img src="kuromi.png" alt="Kuromi"><div>Kuromi</div></label>
+    <label><input type="radio" name="char" value="melody.png"><img src="melody.png" alt="Melody"><div>My Melody</div></label>
+    <label><input type="radio" name="char" value="kitty.png"><img src="kitty.png" alt="Hello Kitty"><div>Hello Kitty</div></label>
+  </div>
+  <div style="margin-top:8px">
+    <button id="startBtn">Bắt đầu chơi 🎮</button>
+  </div>
+  <div style="font-size:13px;color:#444;margin-top:8px">Mở bằng Safari (Files → giữ file → Share → Open in Safari)</div>
+</div>
+
+<div id="hud"><div id="score">Điểm: 0</div><div id="lives">Mạng: 3</div></div>
+<canvas id="c"></canvas>
+
+<script>
+// Debug alert: nếu bạn **không** thấy hộp thoại này khi mở bằng Safari => file chưa được tải.
+alert('Trang HTML đã được mở — nếu bạn thấy hộp này, file đang chạy.');
+
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+function fit(){ canvas.width = innerWidth; canvas.height = innerHeight; }
+addEventListener('resize', fit); fit();
+
+let selected = 'kuromi.png';
+const startBtn = document.getElementById('startBtn');
+startBtn.onclick = ()=>{
+  // lấy radio đã chọn
+  const r = document.querySelector('input[name="char"]:checked');
+  if(r) selected = r.value;
+  // load ảnh nhân vật
+  player.img.src = selected;
+  document.getElementById('menu').style.display = 'none';
+  startGame();
+};
+
+// player
+const player = { x: canvas.width/2 - 60, y: canvas.height - 160, w:120, h:120, img: new Image() };
+
+// apple image (external safe image)
+const apple = new Image();
+apple.crossOrigin='anonymous';
+apple.src = 'https://i.imgur.com/3s8bK3F.png'; // apple PNG public
+
+let fruits = [], score = 0, lives = 3, running = false;
+
+function spawnApple(){
+  fruits.push({ x: Math.random()*(canvas.width-60)+30, y:-40, r:26, vy:2 + Math.random()*2, ang:Math.random()*Math.PI*2, va:(Math.random()-0.5)*0.12 });
+}
+
+function startGame(){
+  score = 0; lives = 3; fruits = [];
+  document.getElementById('score').innerText = 'Điểm: 0';
+  document.getElementById('lives').innerText = 'Mạng: 3';
+  player.x = canvas.width/2 - player.w/2;
+  running = true;
+  // spawn few apples
+  for(let i=0;i<3;i++) spawnApple();
+  requestAnimationFrame(loop);
+}
+
+function loop(){
+  if(!running) return;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  // gentle background
+  ctx.fillStyle='#dfffe6'; ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  // draw apples
+  for(let i=fruits.length-1;i>=0;i--){
+    const f = fruits[i];
+    f.vy += 0.04;
+    f.y += f.vy;
+    f.ang += f.va;
+    // shadow
+    ctx.fillStyle='rgba(0,0,0,0.12)';
+    ctx.beginPath(); ctx.ellipse(f.x, f.y + f.r*1.2, f.r*0.9, f.r*0.45, 0,0,Math.PI*2); ctx.fill();
+    ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.ang);
+    ctx.drawImage(apple, -f.r, -f.r, f.r*2, f.r*2);
+    ctx.restore();
+    // offscreen
+    if(f.y - f.r > canvas.height){ fruits.splice(i,1); lives--; document.getElementById('lives').innerText = 'Mạng: ' + lives; if(lives<=0){ gameOver(); } }
+    // collision
+    if(f.x > player.x && f.x < player.x + player.w && f.y + f.r > player.y + 20){
+      fruits.splice(i,1);
+      score += 10;
+      document.getElementById('score').innerText = 'Điểm: ' + score;
+    }
+  }
+
+  // draw player (image if loaded else placeholder)
+  if(player.img && player.img.complete){
+    ctx.drawImage(player.img, player.x, player.y, player.w, player.h);
+  } else {
+    ctx.fillStyle='#fff'; ctx.fillRect(player.x, player.y, player.w, player.h);
+  }
+
+  // spawn occasionally
+  if(Math.random() < 0.02) spawnApple();
+
+  requestAnimationFrame(loop);
+}
+
+function gameOver(){
+  running = false;
+  alert('Game over — Điểm: ' + score);
+  document.getElementById('menu').style.display = 'flex';
+}
+
+// touch move for mobile (vuốt)
+let touchX = null;
+canvas.addEventListener('touchstart', e=>{ touchX = e.touches[0].clientX; });
+canvas.addEventListener('touchmove', e=>{
+  const x = e.touches[0].clientX;
+  if(touchX !== null) player.x += (x - touchX);
+  touchX = x;
+});
+canvas.addEventListener('touchend', ()=> touchX = null);
+
+// keyboard support
+window.addEventListener('keydown', e=>{
+  if(e.key === 'ArrowLeft') player.x -= 24;
+  if(e.key === 'ArrowRight') player.x += 24;
+});
+</script>
+</body>
+</html>
